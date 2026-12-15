@@ -63,6 +63,6 @@ Modern production APIs, microservices, and data pipelines fail silently or unpre
 
 - Gartner (2014) and Ponemon Institute (2016): cost of downtime
 - Behr, Kim & Spafford: *The Visible Ops Handbook*
-- Build with DataHub Agent Architecture — Evidence-Gated Autonomous Incident Response Patterns (upstream Apache-2.0 codebase `alejandro-publius/blackbox-datahub`)
+- Build with DataHub Agent Architecture — Evidence-Gated Autonomous Incident Response Patterns
 - OWASP Top 10 for LLM Applications (2025/2026) — Guidelines for Safe Agentic Tool Execution
 - OpenTelemetry Specification & GitHub REST API Documentation

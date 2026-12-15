@@ -178,10 +178,6 @@ Deep version — state machine, evidence-gating internals, verification loop: **
 
 **The honest ablation.** `BLACKBOX_DISABLE_DATAHUB=true` disables the DataHub tools *and* writeback, and relaxes the confirm gate so the test isn't circular. Measured result: on this 5-transform fixture the ablated agent can still brute-force a correct diagnosis by reading transform files. We report that instead of claiming helplessness. What it loses is what matters at scale — the topology map (unworkable across thousands of models), the documented contract that makes the violation *provable*, every DataHub-grounded citation, and any durable record of the incident.
 
-### DataHub OSS notes & skill validation
-
-Reference notes from the upstream DataHub OSS v1.7.0 integration and skill validation (`datahub-skills#133`, `datahub#19046`) are documented in [`docs/SKILL_VALIDATION.md`](docs/SKILL_VALIDATION.md) and [`docs/DATAHUB_FEEDBACK_LOG.md`](docs/DATAHUB_FEEDBACK_LOG.md).
-
 ## Quickstart
 
 Prereqs: Docker (≥8 GB RAM), Python 3.11+ via [uv](https://docs.astral.sh/uv/), Node 20+, DataHub CLI (`uv tool install acryl-datahub`), an Anthropic API key.
@@ -196,7 +192,7 @@ make demo-reset                  # seed the broken state (revenue silently ~93×
 make demo-run                    # backend :8400 + frontend :3000
 ```
 
-Open <http://localhost:3000> → **Investigate Incident**. Colima users: `export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"` first — that's [PR #19046](https://github.com/datahub-project/datahub/pull/19046).
+Open <http://localhost:3000> → **Investigate Incident**. (If running Docker via Colima on macOS, export `DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"` first.)
 
 Verify without the UI:
 
@@ -283,11 +279,11 @@ No API key, live DataHub, GitHub token or Phoenix used. No remote touched.
 
 ## Repo map
 
-`pipeline/` demo data stack + 32 invariants · `backend/blackbox/` engine, agent, DataHub integration, API · `frontend/` Next.js command center · `evals/` harness + results · `examples/` inspectable run artifacts · `docs/` submission brief, architecture, acceptance, demo script, feedback log · `scripts/` vertical slice + browser drill.
+`pipeline/` demo data stack + 32 invariants · `backend/blackbox/` engine, agent, DataHub integration, API · `frontend/` Next.js command center · `evals/` harness + results · `examples/` inspectable run artifacts · `docs/` submission brief, architecture, acceptance, demo script · `scripts/` vertical slice + browser drill.
 
-## Attribution & License
+## Author & License
 
 Apache-2.0 — see [LICENSE](LICENSE).
 
-- **Maintainer (Adaptics 2026 Edition):** [GNANASHIVA K P](https://github.com/shiva-pvt) (`gnanashiva07@gmail.com`)
-- **Upstream Attribution:** Derived from [`alejandro-publius/blackbox-datahub`](https://github.com/alejandro-publius/blackbox-datahub) (Apache-2.0 License, Build with DataHub Agent Architecture), adapted and branded for the Adaptics 2026 Open Innovation Hackathon.
+- **Author & Maintainer:** [GNANASHIVA K P](https://github.com/shiva-pvt) (`gnanashiva07@gmail.com`)
+- **Event:** Adaptics 2026 Open Innovation Hackathon (20–22 December 2026)

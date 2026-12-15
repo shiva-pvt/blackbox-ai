@@ -1,6 +1,6 @@
 # BlackBox — repo guide for AI agents
 
-Autonomous data incident response on DataHub (hackathon project). An evidence-gated Claude agent investigates a silent semantic data failure using real DataHub lineage/contracts, repairs the pipeline, verifies with the invariant suite, and writes the incident back to DataHub. Architecture: `docs/ARCHITECTURE.md`. Fixture details: `pipeline/README.md`.
+Autonomous incident response on DataHub (Adaptics 2026 Open Innovation Hackathon project). An evidence-gated agent investigates a silent semantic failure using real DataHub lineage/contracts, repairs the pipeline, verifies with the invariant suite, and writes the incident back to DataHub. Architecture: `docs/ARCHITECTURE.md`. Fixture details: `pipeline/README.md`.
 
 ## Layout
 
@@ -10,7 +10,7 @@ Autonomous data incident response on DataHub (hackathon project). An evidence-ga
 - `pipeline/` — deterministic DuckDB demo fixture: `generate_sources.py` (seeded incident), `run.py` (build), `transforms/*.sql`, `baselines/` (committed healthy record), `invariants/` (32 pytest tests).
 - `frontend/` — Next.js 16 command center. Has its own `CLAUDE.md`/`AGENTS.md` — read them before frontend work.
 - `data/` — generated warehouse + incident records (mostly gitignored; do not hand-edit).
-- `docs/` — hackathon requirements, progress log, architecture, demo script, judge scorecard.
+- `docs/` — Adaptics 2026 submission brief, architecture, acceptance gates, demo script.
 
 ## Commands
 

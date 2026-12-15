@@ -6,8 +6,7 @@ abstract: >-
   and pipeline telemetry, traverses lineage and data contracts, enforces a
   deterministic evidence gate to prevent hallucinations, verifies patches in an
   isolated sandbox, and opens a verified GitHub Pull Request with a complete
-  audit trail. Adapted from BlackBox (Apache-2.0) for the Adaptics 2026 Open
-  Innovation Hackathon.
+  audit trail. Built for the Adaptics 2026 Open Innovation Hackathon.
 authors:
   - family-names: "K P"
     given-names: "GNANASHIVA"

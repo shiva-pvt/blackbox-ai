@@ -1,6 +1,6 @@
 # Acceptance gates — verified evidence
 
-Every claim below was checked against the running system on 2026-08-10. Commands are
+Every claim below was checked against the running system. Commands are
 runnable by a judge; artifacts are committed so they can be inspected without an API key.
 
 | # | Gate | Status | How to verify / evidence |
