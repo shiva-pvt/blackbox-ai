@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you reference this project, please cite it as below."
+title: "BlackBox AI: Evidence-Gated Autonomous Incident Responder"
+abstract: >-
+  An evidence-gated autonomous incident response platform: it ingests runtime
+  and pipeline telemetry, traverses lineage and data contracts, enforces a
+  deterministic evidence gate to prevent hallucinations, verifies patches in an
+  isolated sandbox, and opens a verified GitHub Pull Request with a complete
+  audit trail. Adapted from BlackBox (Apache-2.0) for the Adaptics 2026 Open
+  Innovation Hackathon.
+authors:
+  - family-names: "K P"
+    given-names: "GNANASHIVA"
+    email: "gnanashiva07@gmail.com"
+repository-code: "https://github.com/shiva-pvt/blackbox-ai"
+url: "https://github.com/shiva-pvt/blackbox-ai"
+license: Apache-2.0
+version: 0.2.0
+date-released: "2026-12-15"
+keywords:
+  - incident-response
+  - agentic-ai
+  - devops
+  - evidence-gating
+  - data-observability
+  - datahub
