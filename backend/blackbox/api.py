@@ -47,7 +47,9 @@ def health() -> dict:
         "status": "ok",
         "warehouse_ready": warehouse_ready,
         "datahub_connected": dh.ping(),
-        "anthropic_configured": bool(settings.anthropic_api_key),
+        "anthropic_configured": bool(settings.anthropic_api_key or settings.gemini_api_key),
+        "gemini_configured": bool(settings.gemini_api_key),
+        "llm_provider": settings.active_llm_provider,
     }
 
 

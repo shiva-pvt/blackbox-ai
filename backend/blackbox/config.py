@@ -22,8 +22,21 @@ class Settings(BaseSettings):
         env_file=REPO_ROOT / ".env", env_file_encoding="utf-8", extra="ignore"
     )
 
+    llm_provider: str = "auto"  # "auto" | "gemini" | "anthropic"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-opus-5"
+
+    @property
+    def active_llm_provider(self) -> str:
+        p = self.llm_provider.strip().lower()
+        if p in ("gemini", "anthropic"):
+            return p
+        if self.gemini_api_key and not self.gemini_api_key.startswith("AIza..."):
+            return "gemini"
+        return "anthropic"
 
     datahub_gms_url: str = "http://localhost:8080"
     datahub_gms_token: str = ""

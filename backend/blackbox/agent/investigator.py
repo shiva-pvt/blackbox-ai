@@ -4,8 +4,10 @@ the state machine + evidence gates keep it honest."""
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from typing import Any
 
+import httpx
 from anthropic import Anthropic
 
 from .. import repair, tracing, warehouse
@@ -98,6 +100,184 @@ def run_repair_phase(incident_id: str, store: IncidentStore) -> IncidentState:
     return _run_loop(state, store, executor, messages, phase="repair")
 
 
+def _dispatch_tool(
+    state: IncidentState,
+    executor: ToolExecutor,
+    turn: int,
+    name: str,
+    args: dict[str, Any],
+    log: Callable[[dict[str, Any]], None],
+) -> str:
+    """Execute one deterministic tool call inside a tracing span and log it."""
+    with tracing.span(
+        f"tool.{name}",
+        kind=tracing.TOOL,
+        **{"tool.name": name, "incident.turn": turn, "incident.stage": state.stage.value},
+    ) as sp:
+        out = executor.dispatch(name, args)
+        sp.set_attribute("tool.result_chars", len(out))
+        sp.set_attribute("incident.stage_after", state.stage.value)
+        sp.set_attribute("incident.evidence_count", len(state.evidence))
+    log({"turn": turn, "tool_result_for": name, "result": out[:1500]})
+    return out
+
+
+def _gemini_declarations() -> list[dict[str, Any]]:
+    return [
+        {
+            "name": s["name"],
+            "description": s["description"],
+            "parametersJsonSchema": s["input_schema"],
+        }
+        for s in TOOL_SCHEMAS
+    ]
+
+
+def _run_gemini_turns(
+    state: IncidentState,
+    executor: ToolExecutor,
+    messages: list[dict[str, Any]],
+    log: Callable[[dict[str, Any]], None],
+) -> None:
+    if not settings.gemini_api_key:
+        raise ValueError("GEMINI_API_KEY is not configured")
+
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{settings.gemini_model}:generateContent"
+    )
+    contents: list[dict[str, Any]] = [
+        {"role": "user" if m["role"] == "user" else "model", "parts": [{"text": str(m["content"])}]}
+        for m in messages
+    ]
+    tools_payload = [{"functionDeclarations": _gemini_declarations()}]
+    nudges = 0
+
+    for turn in range(MAX_TURNS):
+        if executor.finished:
+            break
+        payload = {
+            "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+            "tools": tools_payload,
+            "contents": contents,
+            "generationConfig": {"maxOutputTokens": 8192},
+        }
+        resp = httpx.post(url, params={"key": settings.gemini_api_key}, json=payload, timeout=120.0)
+        if resp.status_code >= 400:
+            raise RuntimeError(f"Gemini API {resp.status_code}: {resp.text[:500]}")
+        data = resp.json()
+        candidates = data.get("candidates") or []
+        if not candidates:
+            raise RuntimeError(f"Gemini returned no candidates: {str(data)[:400]}")
+
+        cand = candidates[0]
+        parts: list[dict[str, Any]] = (cand.get("content") or {}).get("parts") or []
+        text_out = " ".join(p["text"] for p in parts if "text" in p and not p.get("thought"))
+        tool_calls = [p["functionCall"] for p in parts if "functionCall" in p]
+        usage = data.get("usageMetadata") or {}
+        log(
+            {
+                "turn": turn,
+                "provider": "gemini",
+                "stop_reason": cand.get("finishReason"),
+                "text": text_out[:2000],
+                "tools": [
+                    {"name": tc["name"], "input_keys": sorted((tc.get("args") or {}).keys())}
+                    for tc in tool_calls
+                ],
+                "usage": {
+                    "in": usage.get("promptTokenCount"),
+                    "out": usage.get("candidatesTokenCount"),
+                },
+            }
+        )
+        contents.append({"role": "model", "parts": parts})
+
+        if not tool_calls:
+            if executor.finished:
+                break
+            nudges += 1
+            if nudges > MAX_NUDGES:
+                break
+            contents.append(
+                {
+                    "role": "user",
+                    "parts": [
+                        {
+                            "text": (
+                                "Continue the investigation with tool calls. "
+                                "When fully done, call finish(...)."
+                            )
+                        }
+                    ],
+                }
+            )
+            continue
+
+        fn_responses = []
+        for tc in tool_calls:
+            name = tc["name"]
+            args = dict(tc.get("args") or {})
+            out = _dispatch_tool(state, executor, turn, name, args, log)
+            fn_responses.append({"functionResponse": {"name": name, "response": {"result": out}}})
+        contents.append({"role": "user", "parts": fn_responses})
+
+
+def _run_anthropic_turns(
+    state: IncidentState,
+    executor: ToolExecutor,
+    messages: list[dict[str, Any]],
+    log: Callable[[dict[str, Any]], None],
+) -> None:
+    client = Anthropic(api_key=settings.anthropic_api_key, max_retries=8)
+    nudges = 0
+
+    for turn in range(MAX_TURNS):
+        if executor.finished:
+            break
+        resp = client.messages.create(
+            model=settings.anthropic_model,
+            max_tokens=8192,
+            system=[{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
+            tools=TOOL_SCHEMAS,
+            messages=messages,
+        )
+        tool_uses = [b for b in resp.content if b.type == "tool_use"]
+        log(
+            {
+                "turn": turn,
+                "provider": "anthropic",
+                "stop_reason": resp.stop_reason,
+                "text": " ".join(b.text for b in resp.content if b.type == "text")[:2000],
+                "tools": [
+                    {"name": t.name, "input_keys": sorted((t.input or {}).keys())} for t in tool_uses
+                ],
+                "usage": {"in": resp.usage.input_tokens, "out": resp.usage.output_tokens},
+            }
+        )
+        messages.append({"role": "assistant", "content": resp.content})
+
+        if not tool_uses:
+            if executor.finished:
+                break
+            nudges += 1
+            if nudges > MAX_NUDGES:
+                break
+            messages.append(
+                {
+                    "role": "user",
+                    "content": "Continue the investigation with tool calls. When fully done, call finish(...).",
+                }
+            )
+            continue
+
+        results = []
+        for tu in tool_uses:
+            out = _dispatch_tool(state, executor, turn, tu.name, dict(tu.input or {}), log)
+            results.append({"type": "tool_result", "tool_use_id": tu.id, "content": out})
+        messages.append({"role": "user", "content": results})
+
+
 def _run_loop(
     state: IncidentState,
     store: IncidentStore,
@@ -111,67 +291,20 @@ def _run_loop(
         with transcript_path.open("a") as f:
             f.write(json.dumps({"phase": phase, **entry}, default=str) + "\n")
 
-    client = Anthropic(api_key=settings.anthropic_api_key, max_retries=8)
-
-    nudges = 0
     try:
-      with tracing.span(
-          f"blackbox.{phase}", kind=tracing.AGENT,
-          **{"incident.id": state.id, "incident.phase": phase,
-             "incident.report": state.report_text[:200]},
-      ):
-        for turn in range(MAX_TURNS):
-            if executor.finished:
-                break
-            resp = client.messages.create(
-                model=settings.anthropic_model,
-                max_tokens=8192,
-                system=[{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
-                tools=TOOL_SCHEMAS,
-                messages=messages,
-            )
-            tool_uses = [b for b in resp.content if b.type == "tool_use"]
-            log(
-                {
-                    "turn": turn,
-                    "stop_reason": resp.stop_reason,
-                    "text": " ".join(b.text for b in resp.content if b.type == "text")[:2000],
-                    "tools": [{"name": t.name, "input_keys": sorted((t.input or {}).keys())} for t in tool_uses],
-                    "usage": {"in": resp.usage.input_tokens, "out": resp.usage.output_tokens},  # noqa: E501
-                }
-            )
-            messages.append({"role": "assistant", "content": resp.content})
-
-            if not tool_uses:
-                if executor.finished:
-                    break
-                nudges += 1
-                if nudges > MAX_NUDGES:
-                    break
-                messages.append(
-                    {
-                        "role": "user",
-                        "content": "Continue the investigation with tool calls. When fully done, call finish(...).",
-                    }
-                )
-                continue
-
-            results = []
-            for tu in tool_uses:
-                # One span per deterministic tool call — this is where the facts
-                # come from, so it's what a reader of the trace most wants to see.
-                with tracing.span(
-                    f"tool.{tu.name}", kind=tracing.TOOL,
-                    **{"tool.name": tu.name, "incident.turn": turn,
-                       "incident.stage": state.stage.value},
-                ) as sp:
-                    out = executor.dispatch(tu.name, dict(tu.input or {}))
-                    sp.set_attribute("tool.result_chars", len(out))
-                    sp.set_attribute("incident.stage_after", state.stage.value)
-                    sp.set_attribute("incident.evidence_count", len(state.evidence))
-                log({"turn": turn, "tool_result_for": tu.name, "result": out[:1500]})
-                results.append({"type": "tool_result", "tool_use_id": tu.id, "content": out})
-            messages.append({"role": "user", "content": results})
+        with tracing.span(
+            f"blackbox.{phase}",
+            kind=tracing.AGENT,
+            **{
+                "incident.id": state.id,
+                "incident.phase": phase,
+                "incident.report": state.report_text[:200],
+            },
+        ):
+            if settings.active_llm_provider == "gemini":
+                _run_gemini_turns(state, executor, messages, log)
+            else:
+                _run_anthropic_turns(state, executor, messages, log)
     except Exception as e:
         state.error = f"{type(e).__name__}: {e}"
         state.stage = IncidentStage.FAILED
