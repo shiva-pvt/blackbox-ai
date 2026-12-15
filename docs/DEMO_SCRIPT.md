@@ -113,5 +113,5 @@ Total narration ≈ 400 words at ~140 wpm. The through-line is **proof → actio
 
 - **DataHub Incidents tab lists ACTIVE only.** Film the incident during the investigation window (it's raised the moment the cause is proven — `docs/screenshots/05-datahub-incident.png`), then show the Documentation note after the repair. Filming that tab post-repair shows an empty list.
 - **Speed up 0:25–1:10 and 1:42–1:55.** The live run is ~2-3 minutes; caption accelerated sections "footage sped up". Every number on screen stays real.
-- **Optional 2-second inserts** if the cut runs short: the Phoenix trace (`07-phoenix-trace.png`) showing one incident as one trace, and the upstream PRs. Cut these first if long — they are depth, not story.
+- **Optional 2-second insert** if the cut runs short: the Phoenix trace (`07-phoenix-trace.png`) showing one incident as one trace. Cut this first if long — it is depth, not story.
 - **Do not** narrate the framework list. The judge should remember proof → action → proof.

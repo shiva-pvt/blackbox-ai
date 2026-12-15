@@ -1,36 +1,21 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# BlackBox AI — Command Center Frontend
 
-## Getting Started
+Next.js 16 + React 19 + TypeScript + Tailwind CSS v4 + React Flow command center for **BlackBox AI: Evidence-Gated Autonomous Incident Responder**.
 
-First, run the development server:
+## Features
+
+- **Live SSE Investigation Stream** (`src/hooks/useIncidentStream.ts`): Streams real-time stage transitions, lineage updates, hypotheses, and evidence items from FastAPI (`GET /api/incidents/{id}/events`).
+- **Interactive Lineage Graph** (`src/components/LineagePanel.tsx`): Renders upstream table/column lineage from DataHub with live status indicators (`healthy → suspicious → root_cause → repaired`).
+- **Evidence & Hypothesis Inspector** (`src/components/RightPanel.tsx`, `EvidenceList.tsx`, `HypothesisList.tsx`): Displays machine-verified tool evidence and eliminated distractors.
+- **Human-in-the-Loop Repair & Verification** (`src/components/RootCauseCard.tsx`, `ResolutionCard.tsx`, `DiffView.tsx`): Enforces operator authorization before executing repairs and presents real `difflib` patches, 32/32 invariant results, before/after KPI metrics, and DataHub writeback status.
+
+## Development
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm ci
+npm run dev       # http://localhost:3000
+npm run lint      # ESLint
+npm run build     # Production build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Set `NEXT_PUBLIC_BLACKBOX_API_URL` if the FastAPI backend is not running on `http://localhost:8400`.

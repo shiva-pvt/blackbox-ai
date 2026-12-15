@@ -222,7 +222,7 @@ An independent adversarial review of the methodology ran during development; its
 
 ## Pointing this at a real stack
 
-DuckDB is here because the demo must run on a judge's laptop in one command. The engine is separated from it by three seams:
+DuckDB provides a zero-dependency local warehouse so reviewers can run the full stack in a single command. The engine is separated from it by three seams:
 
 | Seam | Demo | Production swap |
 |---|---|---|
