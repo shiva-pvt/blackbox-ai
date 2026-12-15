@@ -3,16 +3,12 @@
 All notable changes to **BlackBox AI** are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [0.2.0] - 2026-12-15
+## [0.1.0] - 2026-12-15
 
 ### Added
 - **Adaptics 2026 Open Innovation Edition:** Branded and packaged as **BlackBox AI: Evidence-Gated Autonomous Incident Responder** by **GNANASHIVA K P** (`github.com/shiva-pvt/blackbox-ai`, `gnanashiva07@gmail.com`).
 - `docs/ADAPTICS_2026_SUBMISSION.md`: Complete Adaptics 2026 Open Innovation Hackathon submission brief, problem statement, 5-stage workflow, impact targets, and safeguards.
 - Frontend branding updates in `frontend/src/app/layout.tsx` and `frontend/src/components/TopBar.tsx`.
-
-## [0.1.0] - 2026-12-01
-
-### Added
 - Core engine: deterministic incident fixture, evidence-gated investigation state machine, DataHub integration, FastAPI backend, and Next.js command-center frontend.
 - Dual DataHub read transports — official MCP Server and embedded Agent Context Kit — alongside GraphQL, with per-fact transport provenance (`EvidenceItem.transport`).
 - DataHub writeback: `raiseIncident` at confirmed root cause, `updateIncidentStatus` to `RESOLVED/FIXED` after verified repair, plus durable remediation note and `blackbox-remediated` tag.

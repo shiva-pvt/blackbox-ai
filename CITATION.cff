@@ -14,7 +14,7 @@ authors:
 repository-code: "https://github.com/shiva-pvt/blackbox-ai"
 url: "https://github.com/shiva-pvt/blackbox-ai"
 license: Apache-2.0
-version: 0.2.0
+version: 0.1.0
 date-released: "2026-12-15"
 keywords:
   - incident-response

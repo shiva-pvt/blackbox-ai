@@ -1,6 +1,6 @@
 [project]
 name = "blackbox"
-version = "0.2.0"
+version = "0.1.0"
 description = "BlackBox AI: Evidence-Gated Autonomous Incident Responder"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -8,10 +8,6 @@ authors = [
     { name = "GNANASHIVA K P", email = "gnanashiva07@gmail.com" },
 ]
 requires-python = ">=3.11"
-
-[project.urls]
-Homepage = "https://github.com/shiva-pvt/blackbox-ai"
-Repository = "https://github.com/shiva-pvt/blackbox-ai"
 dependencies = [
     "duckdb>=1.1",
     "pandas>=2.2",
@@ -43,6 +39,10 @@ tracing = [
     "opentelemetry-exporter-otlp>=1.44.0",
     "opentelemetry-sdk>=1.44.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/shiva-pvt/blackbox-ai"
+Repository = "https://github.com/shiva-pvt/blackbox-ai"
 
 [dependency-groups]
 dev = [
