@@ -22,7 +22,11 @@ class Settings(BaseSettings):
         env_file=REPO_ROOT / ".env", env_file_encoding="utf-8", extra="ignore"
     )
 
-    llm_provider: str = "auto"  # "auto" | "gemini" | "anthropic"
+    llm_provider: str = "auto"  # "auto" | "adaption" | "gemini" | "anthropic"
+    adaption_api_key: str = ""
+    adaption_model: str = "qwen3.5-397b"
+    adaption_base_url: str = "https://api.prod.adaptionlabs.ai"
+
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
 
@@ -32,11 +36,21 @@ class Settings(BaseSettings):
     @property
     def active_llm_provider(self) -> str:
         p = self.llm_provider.strip().lower()
-        if p in ("gemini", "anthropic"):
+        if p in ("adaption", "gemini", "anthropic"):
             return p
+        if self.adaption_api_key:
+            return "adaption"
         if self.gemini_api_key and not self.gemini_api_key.startswith("AIza..."):
             return "gemini"
         return "anthropic"
+
+    @property
+    def has_llm_key(self) -> bool:
+        return bool(
+            self.adaption_api_key
+            or (self.gemini_api_key and not self.gemini_api_key.startswith("AIza..."))
+            or self.anthropic_api_key
+        )
 
     datahub_gms_url: str = "http://localhost:8080"
     datahub_gms_token: str = ""

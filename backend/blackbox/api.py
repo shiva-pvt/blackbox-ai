@@ -47,7 +47,8 @@ def health() -> dict:
         "status": "ok",
         "warehouse_ready": warehouse_ready,
         "datahub_connected": dh.ping(),
-        "anthropic_configured": bool(settings.anthropic_api_key or settings.gemini_api_key),
+        "anthropic_configured": settings.has_llm_key,
+        "adaption_configured": bool(settings.adaption_api_key),
         "gemini_configured": bool(settings.gemini_api_key),
         "llm_provider": settings.active_llm_provider,
     }
@@ -123,8 +124,11 @@ def _traced(fn, *args, **kwargs):
 
 @app.post("/api/incidents")
 def create_incident(body: ReportIn) -> dict:
-    if not settings.anthropic_api_key:
-        raise HTTPException(503, "ANTHROPIC_API_KEY is not configured — set it in .env")
+    if not settings.has_llm_key:
+        raise HTTPException(
+            503,
+            "No LLM API key configured — set ADAPTION_API_KEY, GEMINI_API_KEY, or ANTHROPIC_API_KEY in .env",
+        )
     state = IncidentState(report_text=body.report_text.strip())
     store.save(state)
     threading.Thread(

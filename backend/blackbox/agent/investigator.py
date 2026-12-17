@@ -122,6 +122,114 @@ def _dispatch_tool(
     return out
 
 
+def _adaption_tools() -> list[dict[str, Any]]:
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": s["name"],
+                "description": s["description"],
+                "parameters": s["input_schema"],
+            },
+        }
+        for s in TOOL_SCHEMAS
+    ]
+
+
+def _run_adaption_turns(
+    state: IncidentState,
+    executor: ToolExecutor,
+    messages: list[dict[str, Any]],
+    log: Callable[[dict[str, Any]], None],
+) -> None:
+    if not settings.adaption_api_key:
+        raise ValueError("ADAPTION_API_KEY is not configured")
+
+    url = f"{settings.adaption_base_url.rstrip('/')}/api/v1/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {settings.adaption_api_key}",
+        "Content-Type": "application/json",
+        "User-Agent": "blackbox-ai/0.1",
+    }
+    chat_messages: list[dict[str, Any]] = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        *({"role": m["role"], "content": str(m["content"])} for m in messages),
+    ]
+    tools_payload = _adaption_tools()
+    nudges = 0
+
+    for turn in range(MAX_TURNS):
+        if executor.finished:
+            break
+        payload = {
+            "model": settings.adaption_model,
+            "messages": chat_messages,
+            "tools": tools_payload,
+            "max_tokens": 8192,
+        }
+        resp = httpx.post(url, headers=headers, json=payload, timeout=120.0)
+        if resp.status_code >= 400:
+            raise RuntimeError(f"Adaption API {resp.status_code}: {resp.text[:500]}")
+        data = resp.json()
+        choices = data.get("choices") or []
+        if not choices:
+            raise RuntimeError(f"Adaption returned no choices: {str(data)[:400]}")
+
+        choice = choices[0]
+        msg = choice.get("message") or {}
+        text_out = msg.get("content") or ""
+        tool_calls = msg.get("tool_calls") or []
+        usage = data.get("usage") or {}
+
+        parsed_tools = []
+        for tc in tool_calls:
+            fn = tc.get("function") or {}
+            raw_args = fn.get("arguments") or "{}"
+            try:
+                args_dict = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+            except json.JSONDecodeError:
+                args_dict = {}
+            parsed_tools.append((tc.get("id", ""), fn.get("name", ""), args_dict))
+
+        log(
+            {
+                "turn": turn,
+                "provider": "adaption",
+                "stop_reason": choice.get("finish_reason"),
+                "text": text_out[:2000],
+                "tools": [
+                    {"name": name, "input_keys": sorted(args.keys())} for _, name, args in parsed_tools
+                ],
+                "usage": {
+                    "in": usage.get("prompt_tokens"),
+                    "out": usage.get("completion_tokens"),
+                },
+            }
+        )
+        chat_messages.append(msg)
+
+        if not parsed_tools:
+            if executor.finished:
+                break
+            nudges += 1
+            if nudges > MAX_NUDGES:
+                break
+            chat_messages.append(
+                {
+                    "role": "user",
+                    "content": (
+                        "Continue the investigation with tool calls. "
+                        "When fully done, call finish(...)."
+                    ),
+                }
+            )
+            continue
+
+        for call_id, name, args in parsed_tools:
+            out = _dispatch_tool(state, executor, turn, name, args, log)
+            chat_messages.append({"role": "tool", "tool_call_id": call_id, "content": out})
+
+
 def _gemini_declarations() -> list[dict[str, Any]]:
     return [
         {
@@ -301,7 +409,9 @@ def _run_loop(
                 "incident.report": state.report_text[:200],
             },
         ):
-            if settings.active_llm_provider == "gemini":
+            if settings.active_llm_provider == "adaption":
+                _run_adaption_turns(state, executor, messages, log)
+            elif settings.active_llm_provider == "gemini":
                 _run_gemini_turns(state, executor, messages, log)
             else:
                 _run_anthropic_turns(state, executor, messages, log)
