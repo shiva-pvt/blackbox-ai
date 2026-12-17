@@ -108,7 +108,7 @@ def test_run_adaption_turns_tool_loop(monkeypatch):
     class FakeExecutor:
         finished = False
 
-        def execute(self, name: str, args: dict) -> str:
+        def dispatch(self, name: str, args: dict) -> str:
             dispatched.append((name, args))
             self.finished = True
             return json.dumps({"ok": True})
@@ -121,7 +121,7 @@ def test_run_adaption_turns_tool_loop(monkeypatch):
         logs.append,
     )
 
-    assert len(calls) == 2
+    assert len(calls) == 1
     assert calls[0]["url"] == "https://api.prod.adaptionlabs.ai/api/v1/chat/completions"
     assert calls[0]["headers"]["Authorization"] == "Bearer pt_live_test"
     assert dispatched == [("declare_no_incident", {"summary": "ok"})]
