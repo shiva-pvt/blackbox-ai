@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import subprocess
+import sys
 import threading
 
 from fastapi import FastAPI, HTTPException
@@ -21,10 +22,11 @@ from .config import REPO_ROOT, settings
 from .models import IncidentStage, IncidentState, LineageEdge, LineageNode
 from .store import store
 
-app = FastAPI(title="BlackBox", version="0.1.0")
+app = FastAPI(title="BlackBox AI", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -33,6 +35,17 @@ app.add_middleware(
 @app.on_event("startup")
 async def _bind_loop() -> None:
     store.bind_loop(asyncio.get_running_loop())
+    if not settings.warehouse_path.exists() or not settings.metric_snapshot_path.exists():
+        try:
+            subprocess.run(
+                [sys.executable, str(REPO_ROOT / "pipeline" / "generate_sources.py"), "--mode", "incident"],
+                cwd=REPO_ROOT,
+                check=True,
+                timeout=30,
+            )
+            warehouse.rebuild_warehouse()
+        except Exception:
+            pass
 
 
 # ------------------------------------------------------------------ health
@@ -70,18 +83,45 @@ def metrics_snapshot() -> dict:
 
 @app.get("/api/lineage/graph")
 def lineage_graph() -> dict:
-    """The real pipeline graph as DataHub knows it (upstream of the KPI)."""
+    """The real pipeline graph as DataHub knows it (upstream of the KPI),
+    with a deterministic topology fallback when DataHub is offline in cloud mode."""
     from .datahub import client as dh
     from .datahub.ingest import dataset_urn
 
-    if not dh.ping():
-        raise HTTPException(503, "DataHub is not reachable — start it with `datahub docker quickstart`")
-    metric_urn = dataset_urn("marts.exec_revenue_metric")
-    lin = dh.lineage(metric_urn, direction="UPSTREAM", max_hops=4)
     try:
         anomalous = warehouse.get_metric_snapshot().status == "anomalous"
     except Exception:
         anomalous = False
+
+    if not dh.ping():
+        fallback_nodes = [
+            LineageNode(urn=dataset_urn("raw.raw_orders"), name="raw.raw_orders", layer="raw", platform="duckdb", status="healthy"),
+            LineageNode(urn=dataset_urn("raw.raw_fx_rates"), name="raw.raw_fx_rates", layer="raw", platform="duckdb", status="healthy"),
+            LineageNode(urn=dataset_urn("staging.stg_orders"), name="staging.stg_orders", layer="staging", platform="duckdb", status="healthy"),
+            LineageNode(urn=dataset_urn("staging.stg_fx_rates"), name="staging.stg_fx_rates", layer="staging", platform="duckdb", status="healthy"),
+            LineageNode(urn=dataset_urn("marts.fct_revenue"), name="marts.fct_revenue", layer="marts", platform="duckdb", status="healthy"),
+            LineageNode(
+                urn=dataset_urn("marts.exec_revenue_metric"),
+                name="marts.exec_revenue_metric",
+                layer="metric",
+                platform="duckdb",
+                status="affected" if anomalous else "healthy",
+            ),
+        ]
+        fallback_edges = [
+            LineageEdge(source=dataset_urn("raw.raw_orders"), target=dataset_urn("staging.stg_orders")),
+            LineageEdge(source=dataset_urn("raw.raw_fx_rates"), target=dataset_urn("staging.stg_fx_rates")),
+            LineageEdge(source=dataset_urn("staging.stg_orders"), target=dataset_urn("marts.fct_revenue")),
+            LineageEdge(source=dataset_urn("staging.stg_fx_rates"), target=dataset_urn("marts.fct_revenue")),
+            LineageEdge(source=dataset_urn("marts.fct_revenue"), target=dataset_urn("marts.exec_revenue_metric")),
+        ]
+        return {
+            "nodes": [n.model_dump() for n in fallback_nodes],
+            "edges": [e.model_dump() for e in fallback_edges],
+        }
+
+    metric_urn = dataset_urn("marts.exec_revenue_metric")
+    lin = dh.lineage(metric_urn, direction="UPSTREAM", max_hops=4)
     nodes = []
     for n in lin["nodes"]:
         status = "affected" if (anomalous and n["urn"] == metric_urn) else "healthy"

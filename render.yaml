@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: blackbox-ai-api
+    runtime: python
+    plan: free
+    buildCommand: pip install uv && uv sync --frozen --python 3.11
+    startCommand: uv run uvicorn blackbox.api:app --host 0.0.0.0 --port $PORT --app-dir backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: BLACKBOX_CREATE_PR
+        value: "false"

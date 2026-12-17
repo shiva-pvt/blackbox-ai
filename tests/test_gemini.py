@@ -11,12 +11,23 @@ from blackbox.models import IncidentStage, IncidentState
 
 
 def test_active_llm_provider_prefers_gemini_when_key_present() -> None:
-    s = Settings(gemini_api_key="AIzaSyTestKey123", anthropic_api_key="sk-ant-test")
+    s = Settings(
+        _env_file=None,
+        llm_provider="auto",
+        adaption_api_key="",
+        gemini_api_key="AIzaSyTestKey123",
+        anthropic_api_key="sk-ant-test",
+    )
     assert s.active_llm_provider == "gemini"
 
 
 def test_active_llm_provider_respects_explicit_override() -> None:
-    s = Settings(llm_provider="anthropic", gemini_api_key="AIzaSyTestKey123", anthropic_api_key="sk-ant-test")
+    s = Settings(
+        _env_file=None,
+        llm_provider="anthropic",
+        gemini_api_key="AIzaSyTestKey123",
+        anthropic_api_key="sk-ant-test",
+    )
     assert s.active_llm_provider == "anthropic"
 
 

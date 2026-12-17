@@ -78,10 +78,12 @@ function parsePreview(
 
 export function Dashboard() {
   const searchParams = useSearchParams();
-  const preview = parsePreview(
+  const explicitPreview = parsePreview(
     searchParams.get("preview"),
     searchParams.get("state"),
   );
+  const [demoStage, setDemoStage] = useState<PreviewState | null>(null);
+  const preview = explicitPreview ?? demoStage;
 
   const [connection, setConnection] = useState<ConnectionState>("loading");
   const [metrics, setMetrics] = useState<MetricSnapshot | null>(null);
@@ -114,6 +116,9 @@ export function Dashboard() {
     if (metricsResult.status === "fulfilled") setMetrics(metricsResult.value);
     if (graphResult.status === "fulfilled") setGraph(graphResult.value);
     setConnection(anyOk ? "online" : "offline");
+    if (!anyOk && !process.env.NEXT_PUBLIC_BLACKBOX_API_URL && process.env.NODE_ENV === "production") {
+      setDemoStage("intake");
+    }
     if (anyOk && resume) {
       // Resume an in-flight investigation after a page refresh.
       try {
@@ -198,6 +203,9 @@ export function Dashboard() {
     async (reportText: string) => {
       if (preview) {
         setDialogOpen(false);
+        setOverlayDismissed(false);
+        setDemoStage("investigating");
+        setTimeout(() => setDemoStage("rootcause"), 1200);
         return;
       }
       setCreating(true);
@@ -220,7 +228,12 @@ export function Dashboard() {
   );
 
   const handleRepair = useCallback(async () => {
-    if (!incident || preview) return;
+    if (preview) {
+      setOverlayDismissed(false);
+      setDemoStage("resolved");
+      return;
+    }
+    if (!incident) return;
     setRepairRequested(true);
     setActionError(null);
     try {
@@ -234,7 +247,11 @@ export function Dashboard() {
   }, [incident, preview]);
 
   const handleResetDemo = useCallback(async () => {
-    if (preview) return;
+    if (preview) {
+      setOverlayDismissed(false);
+      setDemoStage("intake");
+      return;
+    }
     setResetting(true);
     setActionError(null);
     try {
@@ -367,7 +384,15 @@ export function Dashboard() {
         )}
       </AnimatePresence>
 
-      {preview && <PreviewBadge variant={preview} />}
+      {preview && (
+        <PreviewBadge
+          variant={preview}
+          onSelectStage={(s) => {
+            setOverlayDismissed(false);
+            setDemoStage(s);
+          }}
+        />
+      )}
     </div>
   );
 }
