@@ -17,3 +17,5 @@ services:
         sync: false
       - key: BLACKBOX_CREATE_PR
         value: "false"
+      - key: BLACKBOX_DISABLE_DATAHUB
+        value: "true"
