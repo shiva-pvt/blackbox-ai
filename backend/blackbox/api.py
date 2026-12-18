@@ -95,8 +95,8 @@ def lineage_graph() -> dict:
 
     if not dh.ping():
         fallback_nodes = [
-            LineageNode(urn=dataset_urn("raw.raw_orders"), name="raw.raw_orders", layer="raw", platform="duckdb", status="healthy"),
-            LineageNode(urn=dataset_urn("raw.raw_fx_rates"), name="raw.raw_fx_rates", layer="raw", platform="duckdb", status="healthy"),
+            LineageNode(urn=dataset_urn("raw.raw_orders"), name="raw.raw_orders", layer="source", platform="duckdb", status="healthy"),
+            LineageNode(urn=dataset_urn("raw.raw_fx_rates"), name="raw.raw_fx_rates", layer="source", platform="duckdb", status="healthy"),
             LineageNode(urn=dataset_urn("staging.stg_orders"), name="staging.stg_orders", layer="staging", platform="duckdb", status="healthy"),
             LineageNode(urn=dataset_urn("staging.stg_fx_rates"), name="staging.stg_fx_rates", layer="staging", platform="duckdb", status="healthy"),
             LineageNode(urn=dataset_urn("marts.fct_revenue"), name="marts.fct_revenue", layer="marts", platform="duckdb", status="healthy"),
