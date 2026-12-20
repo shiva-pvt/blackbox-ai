@@ -127,3 +127,84 @@ def test_run_adaption_turns_tool_loop(monkeypatch):
     assert dispatched == [("declare_no_incident", {"summary": "ok"})]
     assert any(entry.get("provider") == "adaption" for entry in logs)
     assert isinstance(SimpleNamespace(**calls[0]["json"]).tools, list)
+
+
+def test_run_adaption_retries_on_429_rate_limit(monkeypatch):
+    sleeps: list[float] = []
+
+    class FakeResp:
+        def __init__(self, status_code: int, payload: dict):
+            self.status_code = status_code
+            self._payload = payload
+            self.text = json.dumps(payload)
+            self.headers = {}
+
+        def json(self) -> dict:
+            return self._payload
+
+    responses = [
+        FakeResp(
+            429,
+            {
+                "error": {
+                    "message": "Inference rate limit reached for this user; retry after 60 seconds",
+                    "type": "rate limit error",
+                }
+            },
+        ),
+        FakeResp(
+            200,
+            {
+                "choices": [
+                    {
+                        "finish_reason": "tool_calls",
+                        "message": {
+                            "role": "assistant",
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "call_1",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "declare_no_incident",
+                                        "arguments": json.dumps({"summary": "ok"}),
+                                    },
+                                }
+                            ],
+                        },
+                    }
+                ],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+            },
+        ),
+    ]
+
+    monkeypatch.setattr(investigator.httpx, "post", lambda *a, **kw: responses.pop(0))
+    monkeypatch.setattr(investigator.time, "sleep", lambda s: sleeps.append(s))
+    monkeypatch.setattr(investigator.settings, "adaption_api_key", "pt_live_test")
+    monkeypatch.setattr(investigator.settings, "adaption_model", "qwen3.5-397b")
+    monkeypatch.setattr(
+        investigator.settings, "adaption_base_url", "https://api.prod.adaptionlabs.ai"
+    )
+
+    state = IncidentState(report_text="Test")
+
+    class FakeExecutor:
+        finished = False
+
+        def dispatch(self, name: str, args: dict) -> str:
+            self.finished = True
+            return json.dumps({"ok": True})
+
+    logs: list[dict] = []
+    ex = FakeExecutor()
+    investigator._run_adaption_turns(
+        state,
+        ex,
+        [{"role": "user", "content": "Check"}],
+        logs.append,
+    )
+
+    assert ex.finished is True
+    assert sleeps == [62.0]
+    assert any(entry.get("retry") == 1 and entry.get("status") == 429 for entry in logs)

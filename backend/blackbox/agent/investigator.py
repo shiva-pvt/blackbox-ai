@@ -4,6 +4,8 @@ the state machine + evidence gates keep it honest."""
 from __future__ import annotations
 
 import json
+import re
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -19,6 +21,63 @@ from .tools import TOOL_SCHEMAS, ToolExecutor
 
 MAX_TURNS = 60
 MAX_NUDGES = 2
+RETRYABLE_STATUS_CODES = {429, 502, 503, 504}
+MAX_HTTP_RETRIES = 6
+
+
+def _retry_delay_seconds(resp: Any, attempt: int) -> float:
+    """Compute wait duration from Retry-After header, message body, or exponential backoff."""
+    headers = getattr(resp, "headers", None) or {}
+    retry_after = headers.get("retry-after") or headers.get("Retry-After")
+    if retry_after:
+        try:
+            return min(max(float(retry_after), 1.0) + 1.0, 70.0)
+        except ValueError:
+            pass
+    body = getattr(resp, "text", "") or ""
+    m = re.search(r"retry\s+after\s+(\d+)\s*seconds?", body, re.IGNORECASE)
+    if m:
+        return min(max(float(m.group(1)), 1.0) + 2.0, 70.0)
+    return min(10.0 * (2**attempt), 65.0)
+
+
+def _post_with_retry(
+    url: str,
+    *,
+    headers: dict[str, str] | None = None,
+    params: dict[str, Any] | None = None,
+    json_payload: dict[str, Any],
+    log: Callable[[dict[str, Any]], None] | None = None,
+    provider: str = "",
+) -> Any:
+    """POST to an LLM endpoint with automatic retry on HTTP 429/5xx and transport errors."""
+    kwargs: dict[str, Any] = {"json": json_payload, "timeout": 120.0}
+    if headers is not None:
+        kwargs["headers"] = headers
+    if params is not None:
+        kwargs["params"] = params
+
+    last_resp = None
+    for attempt in range(MAX_HTTP_RETRIES + 1):
+        try:
+            resp = httpx.post(url, **kwargs)
+        except httpx.HTTPError as exc:
+            if attempt >= MAX_HTTP_RETRIES:
+                raise RuntimeError(f"{provider or 'LLM'} network error: {exc}") from exc
+            wait = min(5.0 * (attempt + 1), 30.0)
+            if log:
+                log({"retry": attempt + 1, "provider": provider, "reason": type(exc).__name__, "wait_s": wait})
+            time.sleep(wait)
+            continue
+
+        last_resp = resp
+        if resp.status_code not in RETRYABLE_STATUS_CODES or attempt >= MAX_HTTP_RETRIES:
+            return resp
+        wait = _retry_delay_seconds(resp, attempt)
+        if log:
+            log({"retry": attempt + 1, "provider": provider, "status": resp.status_code, "wait_s": wait})
+        time.sleep(wait)
+    return last_resp
 
 TERMINAL_OK = {
     IncidentStage.WRITEBACK_COMPLETE,
@@ -167,7 +226,9 @@ def _run_adaption_turns(
             "tools": tools_payload,
             "max_tokens": 8192,
         }
-        resp = httpx.post(url, headers=headers, json=payload, timeout=120.0)
+        resp = _post_with_retry(
+            url, headers=headers, json_payload=payload, log=log, provider="adaption"
+        )
         if resp.status_code >= 400:
             raise RuntimeError(f"Adaption API {resp.status_code}: {resp.text[:500]}")
         data = resp.json()
@@ -270,7 +331,13 @@ def _run_gemini_turns(
             "contents": contents,
             "generationConfig": {"maxOutputTokens": 8192},
         }
-        resp = httpx.post(url, params={"key": settings.gemini_api_key}, json=payload, timeout=120.0)
+        resp = _post_with_retry(
+            url,
+            params={"key": settings.gemini_api_key},
+            json_payload=payload,
+            log=log,
+            provider="gemini",
+        )
         if resp.status_code >= 400:
             raise RuntimeError(f"Gemini API {resp.status_code}: {resp.text[:500]}")
         data = resp.json()
